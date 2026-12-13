@@ -109,7 +109,9 @@ export default async function RepositoryDetailPage({
         />
       </section>
 
-      {repo.category === "AI_WORKFLOW" && <SkillExplorer artifacts={artifacts} />}
+      {repo.category === "AI_WORKFLOW" && (
+        <SkillExplorer artifacts={artifacts} repoLabel={`${repo.owner}/${repo.repo_name}`} />
+      )}
     </div>
   );
 }
