@@ -20,7 +20,7 @@ export function UrlSwapToolbar({ owner, repoName }: UrlSwapToolbarProps) {
           href={item.href}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/60 px-3 py-1 text-xs font-medium text-secondary-foreground transition hover:bg-secondary"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-secondary/60 px-3 text-xs font-medium text-secondary-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {item.label}
           <ExternalLink className="h-3 w-3 opacity-60" />
