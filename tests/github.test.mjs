@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseGitHubUrl } from "../.tmp-test/github.js";
+import { parseGitHubUrl } from "../.tmp-test/src/lib/github.js";
 
 test("parseGitHubUrl accepts valid GitHub repo URLs and strips .git", () => {
   assert.deepEqual(parseGitHubUrl("https://github.com/dietrichgebert/ponytail.git"), {

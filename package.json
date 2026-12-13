@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "npx tsc src/lib/github.ts --outDir .tmp-test --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck && node --test tests/*.test.mjs; EXIT=$?; rm -rf .tmp-test; exit $EXIT"
+    "process-queue": "npx tsc worker/process-queue.ts --outDir .tmp-worker --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck && node .tmp-worker/worker/process-queue.js",
+    "test": "npx tsc src/lib/github.ts worker/lib/ingest.ts --outDir .tmp-test --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck && node --test tests/*.test.mjs; EXIT=$?; rm -rf .tmp-test; exit $EXIT"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",
