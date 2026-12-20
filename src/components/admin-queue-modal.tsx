@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogOut, Plus, X } from "lucide-react";
+import Link from "next/link";
+import { LogOut, Plus, Settings, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { parseGitHubUrl } from "@/lib/github";
 import type { RepoCategory } from "@/lib/types";
@@ -58,10 +59,7 @@ export function AdminQueueModal() {
       setRepoUrl("");
       setStatusMsg({ type: "ok", text: `Queued ${parsed.owner}/${parsed.repoName} (PENDING).` });
     } catch (err) {
-      setStatusMsg({
-        type: "err",
-        text: err instanceof Error ? err.message : "Failed to queue repository",
-      });
+      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : "Failed to queue repository" });
     } finally {
       setBusy(false);
     }
@@ -78,9 +76,13 @@ export function AdminQueueModal() {
 
   return (
     <>
+      <Link href="/admin" className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Settings className="h-4 w-4" />
+        Admin
+      </Link>
       <Button variant="outline" onClick={() => { setStatusMsg(null); setOpen(true); }}>
         <Plus className="h-4 w-4" />
-        Add Repo to Queue
+        Add Repo
       </Button>
 
       {open && (
