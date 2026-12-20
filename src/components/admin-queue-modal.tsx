@@ -30,6 +30,13 @@ export function AdminQueueModal() {
     return () => sub.subscription.unsubscribe();
   }, [hasSupabaseEnv]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   async function handleQueueSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg(null);
@@ -71,23 +78,13 @@ export function AdminQueueModal() {
 
   return (
     <>
-      <Button
-        variant="outline"
-        onClick={() => {
-          setStatusMsg(null);
-          setOpen(true);
-        }}
-      >
+      <Button variant="outline" onClick={() => { setStatusMsg(null); setOpen(true); }}>
         <Plus className="h-4 w-4" />
         Add Repo to Queue
       </Button>
 
       {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-        >
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <Card className="w-full max-w-md p-6 shadow-lg">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-base font-medium">Queue GitHub Repository</h2>

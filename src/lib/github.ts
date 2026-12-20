@@ -45,14 +45,13 @@ export function parseGitHubUrl(input: string): ParsedGitHubRepo | null {
 export interface UrlSwapLink {
   label: string;
   href: string;
-  embeddable?: boolean;
 }
 
 export function buildUrlSwapLinks(owner: string, repoName: string): UrlSwapLink[] {
   const slug = `${owner}/${repoName}`;
   return [
-    { label: "GitDiagram", href: `https://gitdiagram.com/${slug}`, embeddable: true },
-    { label: "DeepWiki", href: `https://deepwiki.com/${slug}`, embeddable: true },
+    { label: "GitDiagram", href: `https://gitdiagram.com/${slug}` },
+    { label: "DeepWiki", href: `https://deepwiki.com/${slug}` },
     { label: "Gitingest", href: `https://gitingest.com/${slug}` },
     { label: "GitReverse", href: `https://gitreverse.com/${slug}` },
     { label: "GitHub.dev", href: `https://github.dev/${slug}` },

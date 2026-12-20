@@ -56,6 +56,23 @@ test("generateUnifiedAgentsMd and generateInstallScript format selected items", 
   assert.match(generateInstallScript(items), /agy plugin install/);
 });
 
+test("generateInstallScript strips markdown code fences from installGuide", () => {
+  const script = generateInstallScript([
+    {
+      id: "1",
+      label: "Ponytail",
+      sourceRepo: "dietrichgebert/ponytail",
+      installGuide: "Install with:\n```bash\nagy plugin install https://github.com/dietrichgebert/ponytail\n```",
+      targetHarnesses: [],
+      slashCommands: [],
+      hookEvents: [],
+      coreDirectives: [],
+    },
+  ]);
+  assert.doesNotMatch(script, /```/);
+  assert.match(script, /agy plugin install/);
+});
+
 test("repoToComparable rolls up skill_artifacts metadata for whole-repo comparison", () => {
   const repo = {
     id: "r1",

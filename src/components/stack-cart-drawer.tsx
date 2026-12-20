@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Copy, Download, Package, Trash2, X } from "lucide-react";
 import { generateInstallScript, generateUnifiedAgentsMd } from "@/lib/compatibility";
 import { useStack } from "@/components/stack-context";
@@ -13,6 +13,13 @@ export function StackCartDrawer() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"agents" | "install">("agents");
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const output =
     tab === "agents" ? generateUnifiedAgentsMd(stackItems) : generateInstallScript(stackItems);

@@ -166,6 +166,14 @@ export function generateUnifiedAgentsMd(items: ComparableItem[]): string {
   return `# Unified AGENTS.md\n\n${sections.join("\n\n---\n\n")}\n`;
 }
 
+function stripMarkdownFences(guide: string): string {
+  const matches = Array.from(guide.matchAll(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g));
+  if (matches.length > 0) {
+    return matches.map((m) => m[1].trim()).filter(Boolean).join("\n");
+  }
+  return guide.replace(/^```.*$/gm, "").trim();
+}
+
 export function generateInstallScript(items: ComparableItem[]): string {
   const lines = ["#!/usr/bin/env bash", "set -euo pipefail", ""];
   const seenRepos = new Set<string>();
@@ -173,7 +181,8 @@ export function generateInstallScript(items: ComparableItem[]): string {
     if (seenRepos.has(item.sourceRepo)) continue;
     seenRepos.add(item.sourceRepo);
     lines.push(`# ${item.sourceRepo}`);
-    lines.push(item.installGuide?.trim() || `# See https://github.com/${item.sourceRepo}`);
+    const cleaned = item.installGuide ? stripMarkdownFences(item.installGuide) : "";
+    lines.push(cleaned || `# See https://github.com/${item.sourceRepo}`);
     lines.push("");
   }
   return lines.join("\n");

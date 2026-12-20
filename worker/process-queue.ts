@@ -60,15 +60,20 @@ async function main() {
   if (process.argv.includes("--seed")) {
     for (const seed of SEED_REPOS) {
       const url = `https://github.com/${seed.owner}/${seed.repo_name}`;
-      await supabase
+      const { error: seedErr } = await supabase
         .from("repositories")
         .upsert({ url, ...seed, status: "PENDING" }, { onConflict: "url", ignoreDuplicates: true });
+      if (seedErr) throw seedErr;
     }
     console.log(`Seeded ${SEED_REPOS.length} repositories (if missing).`);
   }
 
   if (process.argv.includes("--retry-failed")) {
-    await supabase.from("repositories").update({ status: "PENDING" }).eq("status", "FAILED");
+    const { error: retryErr } = await supabase
+      .from("repositories")
+      .update({ status: "PENDING" })
+      .eq("status", "FAILED");
+    if (retryErr) throw retryErr;
     console.log("Reset FAILED repositories to PENDING.");
   }
 
@@ -112,7 +117,11 @@ async function main() {
       const extracted = parseExtractionOutput(rawAi, files, repo.category);
 
       if (repo.category === "AI_WORKFLOW") {
-        await supabase.from("skill_artifacts").delete().eq("repo_id", repo.id);
+        const { error: delErr } = await supabase
+          .from("skill_artifacts")
+          .delete()
+          .eq("repo_id", repo.id);
+        if (delErr) throw delErr;
         if (extracted.skill_artifacts.length > 0) {
           const rows = extracted.skill_artifacts.map((a) => ({ ...a, repo_id: repo.id }));
           const { error: artErr } = await supabase.from("skill_artifacts").insert(rows);

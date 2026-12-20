@@ -19,7 +19,8 @@ const CART_KEY = "skill-stack:cart";
 function readStored(key: string): ComparableItem[] {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as ComparableItem[]) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as ComparableItem[]) : [];
   } catch {
     return [];
   }
