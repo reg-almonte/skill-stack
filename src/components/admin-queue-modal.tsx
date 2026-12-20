@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogIn, LogOut, Plus, X } from "lucide-react";
+import { LogOut, Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { parseGitHubUrl } from "@/lib/github";
 import type { RepoCategory } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { AdminLoginForm } from "@/components/admin-login-form";
 
 export function AdminQueueModal() {
   const [open, setOpen] = useState(false);
@@ -23,7 +22,12 @@ export function AdminQueueModal() {
 
   useEffect(() => {
     if (!hasSupabaseEnv) return;
-    createClient().auth.getUser().then(({ data }) => setUserEmail(data.user?.email ?? null));
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => setUserEmail(data.user?.email ?? null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email ?? null);
+    });
+    return () => sub.subscription.unsubscribe();
   }, [hasSupabaseEnv]);
 
   async function handleQueueSubmit(e: React.FormEvent) {
@@ -59,21 +63,23 @@ export function AdminQueueModal() {
   async function handleSignOut() {
     await createClient().auth.signOut();
     setUserEmail(null);
+    setOpen(false);
     setStatusMsg(null);
   }
+
+  if (!userEmail) return null;
 
   return (
     <>
       <Button
         variant="outline"
-        disabled={!hasSupabaseEnv}
         onClick={() => {
           setStatusMsg(null);
           setOpen(true);
         }}
       >
-        {userEmail ? <Plus className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
-        {userEmail ? "Add Repo to Queue" : "Admin Login"}
+        <Plus className="h-4 w-4" />
+        Add Repo to Queue
       </Button>
 
       {open && (
@@ -84,9 +90,7 @@ export function AdminQueueModal() {
         >
           <Card className="w-full max-w-md p-6 shadow-lg">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-medium">
-                {userEmail ? "Queue GitHub Repository" : "Admin Login"}
-              </h2>
+              <h2 className="text-base font-medium">Queue GitHub Repository</h2>
               <Button variant="ghost" size="icon" aria-label="Close modal" onClick={() => setOpen(false)}>
                 <X className="h-4 w-4" />
               </Button>
@@ -105,43 +109,39 @@ export function AdminQueueModal() {
               </div>
             )}
 
-            {!userEmail ? (
-              <AdminLoginForm onSuccess={setUserEmail} onStatus={setStatusMsg} />
-            ) : (
-              <form onSubmit={handleQueueSubmit} className="space-y-4">
-                <label className="block space-y-1 text-xs font-medium">
-                  <span>GitHub URL</span>
-                  <input
-                    type="url"
-                    required
-                    placeholder="https://github.com/dietrichgebert/ponytail"
-                    value={repoUrl}
-                    onChange={(e) => setRepoUrl(e.target.value)}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                </label>
-                <label className="block space-y-1 text-xs font-medium">
-                  <span>Category</span>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as RepoCategory)}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <option value="AI_WORKFLOW">AI_WORKFLOW (Skills, Rules, Hooks)</option>
-                    <option value="STANDALONE_TOOL">STANDALONE_TOOL (Utility / App)</option>
-                  </select>
-                </label>
-                <div className="flex items-center justify-between pt-1">
-                  <Button variant="ghost" size="sm" onClick={handleSignOut}>
-                    <LogOut className="h-3.5 w-3.5" />
-                    Sign out
-                  </Button>
-                  <Button type="submit" disabled={busy}>
-                    {busy ? "Queueing..." : "Submit to Queue"}
-                  </Button>
-                </div>
-              </form>
-            )}
+            <form onSubmit={handleQueueSubmit} className="space-y-4">
+              <label className="block space-y-1 text-xs font-medium">
+                <span>GitHub URL</span>
+                <input
+                  type="url"
+                  required
+                  placeholder="https://github.com/dietrichgebert/ponytail"
+                  value={repoUrl}
+                  onChange={(e) => setRepoUrl(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-medium">
+                <span>Category</span>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as RepoCategory)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="AI_WORKFLOW">AI_WORKFLOW (Skills, Rules, Hooks)</option>
+                  <option value="STANDALONE_TOOL">STANDALONE_TOOL (Utility / App)</option>
+                </select>
+              </label>
+              <div className="flex items-center justify-between pt-1">
+                <Button variant="ghost" size="sm" onClick={handleSignOut}>
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign out
+                </Button>
+                <Button type="submit" disabled={busy}>
+                  {busy ? "Queueing..." : "Submit to Queue"}
+                </Button>
+              </div>
+            </form>
           </Card>
         </div>
       )}

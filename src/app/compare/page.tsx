@@ -5,6 +5,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { analyzeCompatibility } from "@/lib/compatibility";
 import { useStack } from "@/components/stack-context";
 import { CompatibilityReport } from "@/components/compatibility-report";
+import { DirectivesMatrix } from "@/components/directives-matrix";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -29,7 +30,7 @@ export default function ComparePage() {
   const report = analyzeCompatibility(compareItems);
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
@@ -69,7 +70,7 @@ export default function ComparePage() {
             <tr>
               <td className="p-3 font-medium">Workflow Layer</td>
               {compareItems.map((i) => (
-                <td key={i.id} className="p-3">{i.workflowLayer ?? "Repo-level"}</td>
+                <td key={i.id} className="p-3">{i.workflowLayer ?? "Multi-layer / Repo"}</td>
               ))}
             </tr>
             <tr>
@@ -97,12 +98,6 @@ export default function ComparePage() {
               ))}
             </tr>
             <tr>
-              <td className="p-3 font-medium">Core Directives</td>
-              {compareItems.map((i) => (
-                <td key={i.id} className="p-3">{i.coreDirectives.join(", ") || "—"}</td>
-              ))}
-            </tr>
-            <tr>
               <td className="p-3 font-medium">Stack Cart</td>
               {compareItems.map((i) => {
                 const inStack = stackItems.some((s) => s.id === i.id);
@@ -119,6 +114,8 @@ export default function ComparePage() {
           </tbody>
         </table>
       </Card>
+
+      <DirectivesMatrix items={compareItems} />
     </div>
   );
 }

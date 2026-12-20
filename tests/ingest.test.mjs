@@ -50,6 +50,21 @@ test("parseExtractionOutput parses fenced JSON, normalizes enums, and hydrates r
   assert.equal(result.skill_artifacts[0].raw_content, "# Ponytail\nBe lazy.");
 });
 
+test("parseExtractionOutput handles embedded bash fences inside install_guide", () => {
+  const raw = `\`\`\`json
+{
+  "summary": "Tool with fenced install guide.",
+  "install_guide": "\`\`\`bash\\nnpm install foo\\n\`\`\`",
+  "tags": ["cli"],
+  "mermaid_diagram": "flowchart TD\\n  A-->B",
+  "skill_artifacts": []
+}
+\`\`\``;
+  const result = parseExtractionOutput(raw, new Map(), "STANDALONE_TOOL");
+  assert.equal(result.summary, "Tool with fenced install guide.");
+  assert.match(result.install_guide, /npm install foo/);
+});
+
 test("parseExtractionOutput throws on missing summary", () => {
   assert.throws(() => parseExtractionOutput('{"tags": []}', new Map(), "STANDALONE_TOOL"));
 });

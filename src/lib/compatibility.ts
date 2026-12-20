@@ -99,16 +99,44 @@ export function analyzeCompatibility(items: ComparableItem[]): CompatibilityRepo
   };
 }
 
-export function repoToComparable(repo: Repository): ComparableItem {
+export function repoToComparable(
+  repo: Repository,
+  artifacts: Array<
+    Pick<
+      SkillArtifact,
+      | "workflow_layer"
+      | "target_harnesses"
+      | "slash_commands"
+      | "hook_events"
+      | "core_directives"
+      | "token_footprint"
+    >
+  > = []
+): ComparableItem {
+  const unique = (vals: string[]) => Array.from(new Set(vals.filter(Boolean)));
+  const footprints = artifacts.map((a) => a.token_footprint);
+  const tokenFootprint: TokenFootprint | undefined = footprints.includes("HIGH")
+    ? "HIGH"
+    : footprints.includes("MEDIUM")
+      ? "MEDIUM"
+      : footprints.includes("LOW")
+        ? "LOW"
+        : undefined;
+
+  const layers = unique(artifacts.map((a) => a.workflow_layer));
+  const directives = unique(artifacts.flatMap((a) => a.core_directives));
+
   return {
     id: `repo:${repo.id}`,
     label: `${repo.owner}/${repo.repo_name}`,
     sourceRepo: `${repo.owner}/${repo.repo_name}`,
     installGuide: repo.install_guide,
-    targetHarnesses: [],
-    slashCommands: [],
-    hookEvents: [],
-    coreDirectives: repo.tags,
+    workflowLayer: layers.length === 1 ? (layers[0] as WorkflowLayer) : undefined,
+    targetHarnesses: unique(artifacts.flatMap((a) => a.target_harnesses)),
+    slashCommands: unique(artifacts.flatMap((a) => a.slash_commands)),
+    hookEvents: unique(artifacts.flatMap((a) => a.hook_events)),
+    coreDirectives: directives.length > 0 ? directives : repo.tags,
+    tokenFootprint,
     summary: repo.summary,
   };
 }

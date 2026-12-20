@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Search, Star, Code2, Layers, Wrench, GitCompare, Plus, Check } from "lucide-react";
 import type { RepoCategory, Repository } from "@/lib/types";
+import type { RepoArtifactSummary } from "@/app/page";
 import { repoToComparable } from "@/lib/compatibility";
 import { useStack } from "@/components/stack-context";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +14,15 @@ import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface DirectoryBrowserProps {
   repositories: Repository[];
+  artifactsByRepo: Record<string, RepoArtifactSummary[]>;
   configured: boolean;
 }
 
-export function DirectoryBrowser({ repositories, configured }: DirectoryBrowserProps) {
+export function DirectoryBrowser({
+  repositories,
+  artifactsByRepo,
+  configured,
+}: DirectoryBrowserProps) {
   const [activeTab, setActiveTab] = useState<RepoCategory>("AI_WORKFLOW");
   const [query, setQuery] = useState("");
   const { compareItems, stackItems, toggleCompare, toggleStack } = useStack();
@@ -81,7 +87,7 @@ export function DirectoryBrowser({ repositories, configured }: DirectoryBrowserP
       ) : (
         <div className="grid grid-cols-12 gap-4">
           {filtered.map((repo) => {
-            const item = repoToComparable(repo);
+            const item = repoToComparable(repo, artifactsByRepo[repo.id] ?? []);
             const inCompare = compareItems.some((c) => c.id === item.id);
             const inStack = stackItems.some((s) => s.id === item.id);
             return (

@@ -104,12 +104,16 @@ ${fileSections}`;
 }
 
 function extractJsonBlock(raw: string): string {
-  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced) return fenced[1].trim();
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    return trimmed;
+  }
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
-  if (start !== -1 && end > start) return raw.slice(start, end + 1);
-  return raw.trim();
+  if (start !== -1 && end > start) {
+    return raw.slice(start, end + 1);
+  }
+  return trimmed;
 }
 
 function asStringArray(val: unknown): string[] {

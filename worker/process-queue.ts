@@ -67,6 +67,11 @@ async function main() {
     console.log(`Seeded ${SEED_REPOS.length} repositories (if missing).`);
   }
 
+  if (process.argv.includes("--retry-failed")) {
+    await supabase.from("repositories").update({ status: "PENDING" }).eq("status", "FAILED");
+    console.log("Reset FAILED repositories to PENDING.");
+  }
+
   const { data: pending, error } = await supabase
     .from("repositories")
     .select("*")

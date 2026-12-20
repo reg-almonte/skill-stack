@@ -19,7 +19,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-background text-foreground">
+      <body className="flex min-h-screen flex-col bg-background text-foreground">
         <StackProvider>
           <header className="border-b border-border bg-card">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
@@ -35,7 +35,7 @@ export default function RootLayout({
               </div>
             </div>
           </header>
-          <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
           <CompareTray />
         </StackProvider>
       </body>
