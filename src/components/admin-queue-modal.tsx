@@ -55,7 +55,14 @@ export function AdminQueueModal() {
         category,
         status: "PENDING",
       });
-      if (error) throw error;
+      if (error) {
+        const msg =
+          error.code === "23505"
+            ? `${parsed.owner}/${parsed.repoName} is already in the directory or queue.`
+            : error.message;
+        setStatusMsg({ type: "err", text: msg });
+        return;
+      }
       setRepoUrl("");
       setStatusMsg({ type: "ok", text: `Queued ${parsed.owner}/${parsed.repoName} (PENDING).` });
     } catch (err) {
