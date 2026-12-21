@@ -41,3 +41,14 @@ export interface SkillArtifact {
   summary: string | null;
   raw_content: string | null;
 }
+
+export interface IntakeItem {
+  id: string;
+  url: string;
+  shortcode: string;
+  status: RepoStatus;
+  extracted_repos: Array<{ url: string; category: RepoCategory }>;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}

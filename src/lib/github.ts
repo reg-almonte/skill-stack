@@ -42,6 +42,46 @@ export function parseGitHubUrl(input: string): ParsedGitHubRepo | null {
   };
 }
 
+export interface ParsedInstagramPost {
+  shortcode: string;
+  canonicalUrl: string;
+}
+
+const IG_SHORTCODE_RE = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * Parses and validates an Instagram post or reel URL (`https://www.instagram.com/p/{shortcode}`).
+ */
+export function parseInstagramUrl(input: string): ParsedInstagramPost | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (
+    parsed.protocol !== "https:" ||
+    (parsed.hostname !== "www.instagram.com" && parsed.hostname !== "instagram.com")
+  ) {
+    return null;
+  }
+
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (parts.length < 2 || (parts[0] !== "p" && parts[0] !== "reel")) return null;
+
+  const shortcode = parts[1];
+  if (!IG_SHORTCODE_RE.test(shortcode)) return null;
+
+  return {
+    shortcode,
+    canonicalUrl: `https://www.instagram.com/${parts[0]}/${shortcode}`,
+  };
+}
+
 export interface UrlSwapLink {
   label: string;
   href: string;

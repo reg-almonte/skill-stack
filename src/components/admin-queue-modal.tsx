@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LogOut, Plus, Settings, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { parseGitHubUrl } from "@/lib/github";
+import { parseGitHubUrl, parseInstagramUrl } from "@/lib/github";
 import type { RepoCategory } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -38,35 +38,63 @@ export function AdminQueueModal() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  const isInstagram = Boolean(parseInstagramUrl(repoUrl));
+
   async function handleQueueSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg(null);
-    const parsed = parseGitHubUrl(repoUrl);
-    if (!parsed) {
-      setStatusMsg({ type: "err", text: "Enter a valid https://github.com/{owner}/{repo} URL." });
+    const parsedGh = parseGitHubUrl(repoUrl);
+    const parsedIg = parsedGh ? null : parseInstagramUrl(repoUrl);
+    if (!parsedGh && !parsedIg) {
+      setStatusMsg({
+        type: "err",
+        text: "Enter a valid https://github.com/{owner}/{repo} or https://www.instagram.com/p/{code} URL.",
+      });
       return;
     }
     setBusy(true);
     try {
+      if (parsedIg) {
+        const { error } = await createClient().from("intake_queue").insert({
+          url: parsedIg.canonicalUrl,
+          shortcode: parsedIg.shortcode,
+          status: "PENDING",
+        });
+        if (error) {
+          const msg =
+            error.code === "23505"
+              ? `Instagram post ${parsedIg.shortcode} is already in the intake queue.`
+              : error.message;
+          setStatusMsg({ type: "err", text: msg });
+          return;
+        }
+        setRepoUrl("");
+        setStatusMsg({
+          type: "ok",
+          text: `Queued Instagram post ${parsedIg.shortcode} for repo extraction (PENDING).`,
+        });
+        return;
+      }
+
       const { error } = await createClient().from("repositories").insert({
-        url: parsed.canonicalUrl,
-        owner: parsed.owner,
-        repo_name: parsed.repoName,
+        url: parsedGh!.canonicalUrl,
+        owner: parsedGh!.owner,
+        repo_name: parsedGh!.repoName,
         category,
         status: "PENDING",
       });
       if (error) {
         const msg =
           error.code === "23505"
-            ? `${parsed.owner}/${parsed.repoName} is already in the directory or queue.`
+            ? `${parsedGh!.owner}/${parsedGh!.repoName} is already in the directory or queue.`
             : error.message;
         setStatusMsg({ type: "err", text: msg });
         return;
       }
       setRepoUrl("");
-      setStatusMsg({ type: "ok", text: `Queued ${parsed.owner}/${parsed.repoName} (PENDING).` });
+      setStatusMsg({ type: "ok", text: `Queued ${parsedGh!.owner}/${parsedGh!.repoName} (PENDING).` });
     } catch (err) {
-      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : "Failed to queue repository" });
+      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : "Failed to queue URL" });
     } finally {
       setBusy(false);
     }
@@ -96,7 +124,7 @@ export function AdminQueueModal() {
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <Card className="w-full max-w-md p-6 shadow-lg">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-medium">Queue GitHub Repository</h2>
+              <h2 className="text-base font-medium">Queue Repository or Instagram Post</h2>
               <Button variant="ghost" size="icon" aria-label="Close modal" onClick={() => setOpen(false)}>
                 <X className="h-4 w-4" />
               </Button>
@@ -117,27 +145,33 @@ export function AdminQueueModal() {
 
             <form onSubmit={handleQueueSubmit} className="space-y-4">
               <label className="block space-y-1 text-xs font-medium">
-                <span>GitHub URL</span>
+                <span>GitHub or Instagram URL</span>
                 <input
                   type="url"
                   required
-                  placeholder="https://github.com/dietrichgebert/ponytail"
+                  placeholder="https://github.com/owner/repo or https://www.instagram.com/p/..."
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
                   className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </label>
-              <label className="block space-y-1 text-xs font-medium">
-                <span>Category</span>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as RepoCategory)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="AI_WORKFLOW">AI_WORKFLOW (Skills, Rules, Hooks)</option>
-                  <option value="STANDALONE_TOOL">STANDALONE_TOOL (Utility / App)</option>
-                </select>
-              </label>
+              {isInstagram ? (
+                <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  Instagram post detected — the scheduled agent will extract GitHub repos and auto-detect their categories.
+                </p>
+              ) : (
+                <label className="block space-y-1 text-xs font-medium">
+                  <span>Category</span>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as RepoCategory)}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="AI_WORKFLOW">AI_WORKFLOW (Skills, Rules, Hooks)</option>
+                    <option value="STANDALONE_TOOL">STANDALONE_TOOL (Utility / App)</option>
+                  </select>
+                </label>
+              )}
               <div className="flex items-center justify-between pt-1">
                 <Button variant="ghost" size="sm" onClick={handleSignOut}>
                   <LogOut className="h-3.5 w-3.5" />

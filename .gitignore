@@ -19,6 +19,7 @@ npm-debug.log*
 .tmp-test/
 .tmp-worker/
 .tmp-worker-pending.json
+.tmp-intake*
 .vercel/
 .vercel
 .env*

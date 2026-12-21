@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import type { Repository } from "@/lib/types";
+import type { IntakeItem, Repository } from "@/lib/types";
 import { AdminQueueTable } from "@/components/admin-queue-table";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +14,10 @@ export default async function AdminPage() {
   const { data: authData } = await supabase.auth.getUser();
   if (!authData.user) redirect("/login");
 
-  const { data, error } = await supabase
-    .from("repositories")
-    .select("*")
-    .order("updated_at", { ascending: false });
+  const [{ data, error }, { data: intakeData }] = await Promise.all([
+    supabase.from("repositories").select("*").order("updated_at", { ascending: false }),
+    supabase.from("intake_queue").select("*").order("created_at", { ascending: false }),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -41,7 +41,10 @@ export default async function AdminPage() {
           Failed to load repositories: {error.message}
         </div>
       ) : (
-        <AdminQueueTable initialRepos={(data ?? []) as Repository[]} />
+        <AdminQueueTable
+          initialRepos={(data ?? []) as Repository[]}
+          initialIntake={(intakeData ?? []) as IntakeItem[]}
+        />
       )}
     </div>
   );
