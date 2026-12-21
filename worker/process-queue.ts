@@ -1,14 +1,23 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { RepoCategory, Repository } from "../src/lib/types.js";
-import { fetchRepoFile, fetchRepoMetadata, fetchRepoTree } from "./lib/gh.js";
+import { fetchRepoFile, fetchRepoMetadata, fetchRepoTree, type GitHubRepoMeta } from "./lib/gh.js";
 import {
   buildExtractionPrompt,
   parseExtractionOutput,
   selectRelevantPaths,
 } from "./lib/ingest.js";
+
+const BUNDLE_PATH = resolve(process.cwd(), ".tmp-worker-pending.json");
+
+interface FetchedRepoBundle {
+  repo: Repository;
+  meta: GitHubRepoMeta;
+  files: Record<string, string>;
+  prompt: string;
+}
 
 function loadEnvFiles() {
   for (const name of [".env.local", ".env"]) {
@@ -31,11 +40,7 @@ function runAiCli(prompt: string): string {
   const args = bin.endsWith("agy")
     ? ["-p", prompt, "--output-format", "text", "--disable-slash-commands"]
     : ["-p", prompt];
-
-  return execFileSync(bin, args, {
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-  });
+  return execFileSync(bin, args, { encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
 }
 
 const SEED_REPOS: Array<{ owner: string; repo_name: string; category: RepoCategory }> = [
@@ -45,6 +50,69 @@ const SEED_REPOS: Array<{ owner: string; repo_name: string; category: RepoCatego
   { owner: "cjpais", repo_name: "Handy", category: "STANDALONE_TOOL" },
   { owner: "resemble-ai", repo_name: "chatterbox", category: "STANDALONE_TOOL" },
 ];
+
+async function collectRepoBundle(repo: Repository): Promise<FetchedRepoBundle> {
+  const meta = await fetchRepoMetadata(repo.owner, repo.repo_name);
+  const treePaths = await fetchRepoTree(repo.owner, repo.repo_name, meta.default_branch);
+  const selectedPaths = selectRelevantPaths(treePaths, repo.category);
+
+  const filesMap = new Map<string, string>();
+  for (const path of selectedPaths) {
+    const content = await fetchRepoFile(repo.owner, repo.repo_name, path);
+    if (content !== null) filesMap.set(path, content);
+  }
+
+  const prompt = buildExtractionPrompt({
+    owner: repo.owner,
+    repoName: repo.repo_name,
+    category: repo.category,
+    treePaths,
+    files: filesMap,
+  });
+
+  return { repo, meta, files: Object.fromEntries(filesMap), prompt };
+}
+
+async function saveAnalyzedRepo(
+  supabase: SupabaseClient,
+  bundle: FetchedRepoBundle,
+  rawAi: string
+) {
+  const filesMap = new Map(Object.entries(bundle.files));
+  const extracted = parseExtractionOutput(rawAi, filesMap, bundle.repo.category);
+
+  if (bundle.repo.category === "AI_WORKFLOW") {
+    const { error: delErr } = await supabase
+      .from("skill_artifacts")
+      .delete()
+      .eq("repo_id", bundle.repo.id);
+    if (delErr) throw delErr;
+    if (extracted.skill_artifacts.length > 0) {
+      const rows = extracted.skill_artifacts.map((a) => ({ ...a, repo_id: bundle.repo.id }));
+      const { error: artErr } = await supabase.from("skill_artifacts").insert(rows);
+      if (artErr) throw artErr;
+    }
+  }
+
+  const { error: upErr } = await supabase
+    .from("repositories")
+    .update({
+      stars: bundle.meta.stars,
+      primary_language: bundle.meta.primary_language,
+      last_pushed_at: bundle.meta.last_pushed_at,
+      summary: extracted.summary,
+      install_guide: extracted.install_guide,
+      mermaid_diagram: extracted.mermaid_diagram,
+      tags: extracted.tags,
+      status: "ANALYZED",
+    })
+    .eq("id", bundle.repo.id);
+
+  if (upErr) throw upErr;
+  console.log(
+    `Analyzed ${bundle.repo.owner}/${bundle.repo.repo_name} (${extracted.skill_artifacts.length} artifacts).`
+  );
+}
 
 async function main() {
   loadEnvFiles();
@@ -56,6 +124,20 @@ async function main() {
   }
 
   const supabase = createClient(supabaseUrl, serviceKey);
+
+  // Cloud-agent save mode: npm run process-queue -- --save <repo-id> <json-file>
+  const saveIdx = process.argv.indexOf("--save");
+  if (saveIdx !== -1) {
+    const repoId = process.argv[saveIdx + 1];
+    const jsonFile = process.argv[saveIdx + 2];
+    if (!repoId || !jsonFile) throw new Error("Usage: --save <repo-id> <json-file>");
+    const bundles = JSON.parse(readFileSync(BUNDLE_PATH, "utf8")) as FetchedRepoBundle[];
+    const bundle = bundles.find((b) => b.repo.id === repoId);
+    if (!bundle) throw new Error(`Repo ${repoId} not found in ${BUNDLE_PATH}`);
+    const rawAi = readFileSync(resolve(process.cwd(), jsonFile), "utf8");
+    await saveAnalyzedRepo(supabase, bundle, rawAi);
+    return;
+  }
 
   if (process.argv.includes("--seed")) {
     for (const seed of SEED_REPOS) {
@@ -90,61 +172,31 @@ async function main() {
     return;
   }
 
+  // Cloud-agent fetch mode: writes .tmp-worker-pending.json for the Remote Agent to analyze directly.
+  if (process.argv.includes("--fetch")) {
+    const bundles: FetchedRepoBundle[] = [];
+    for (const repo of pending as Repository[]) {
+      console.log(`Fetching ${repo.owner}/${repo.repo_name}...`);
+      await supabase.from("repositories").update({ status: "PROCESSING" }).eq("id", repo.id);
+      try {
+        bundles.push(await collectRepoBundle(repo));
+      } catch (err) {
+        console.error(`Failed fetching ${repo.owner}/${repo.repo_name}:`, err);
+        await supabase.from("repositories").update({ status: "FAILED" }).eq("id", repo.id);
+      }
+    }
+    writeFileSync(BUNDLE_PATH, JSON.stringify(bundles, null, 2));
+    console.log(`Wrote ${bundles.length} pending repo bundle(s) to ${BUNDLE_PATH}`);
+    return;
+  }
+
   for (const repo of pending as Repository[]) {
     console.log(`Processing ${repo.owner}/${repo.repo_name}...`);
     await supabase.from("repositories").update({ status: "PROCESSING" }).eq("id", repo.id);
-
     try {
-      const meta = fetchRepoMetadata(repo.owner, repo.repo_name);
-      const treePaths = fetchRepoTree(repo.owner, repo.repo_name, meta.default_branch);
-      const selectedPaths = selectRelevantPaths(treePaths, repo.category);
-
-      const files = new Map<string, string>();
-      for (const path of selectedPaths) {
-        const content = fetchRepoFile(repo.owner, repo.repo_name, path);
-        if (content !== null) files.set(path, content);
-      }
-
-      const prompt = buildExtractionPrompt({
-        owner: repo.owner,
-        repoName: repo.repo_name,
-        category: repo.category,
-        treePaths,
-        files,
-      });
-
-      const rawAi = runAiCli(prompt);
-      const extracted = parseExtractionOutput(rawAi, files, repo.category);
-
-      if (repo.category === "AI_WORKFLOW") {
-        const { error: delErr } = await supabase
-          .from("skill_artifacts")
-          .delete()
-          .eq("repo_id", repo.id);
-        if (delErr) throw delErr;
-        if (extracted.skill_artifacts.length > 0) {
-          const rows = extracted.skill_artifacts.map((a) => ({ ...a, repo_id: repo.id }));
-          const { error: artErr } = await supabase.from("skill_artifacts").insert(rows);
-          if (artErr) throw artErr;
-        }
-      }
-
-      const { error: upErr } = await supabase
-        .from("repositories")
-        .update({
-          stars: meta.stars,
-          primary_language: meta.primary_language,
-          last_pushed_at: meta.last_pushed_at,
-          summary: extracted.summary,
-          install_guide: extracted.install_guide,
-          mermaid_diagram: extracted.mermaid_diagram,
-          tags: extracted.tags,
-          status: "ANALYZED",
-        })
-        .eq("id", repo.id);
-
-      if (upErr) throw upErr;
-      console.log(`Analyzed ${repo.owner}/${repo.repo_name} (${extracted.skill_artifacts.length} artifacts).`);
+      const bundle = await collectRepoBundle(repo);
+      const rawAi = runAiCli(bundle.prompt);
+      await saveAnalyzedRepo(supabase, bundle, rawAi);
     } catch (err) {
       console.error(`Failed ${repo.owner}/${repo.repo_name}:`, err);
       await supabase.from("repositories").update({ status: "FAILED" }).eq("id", repo.id);

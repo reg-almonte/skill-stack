@@ -7,16 +7,35 @@ export interface GitHubRepoMeta {
   default_branch: string;
 }
 
-function runGhApi(endpoint: string): unknown {
-  const out = execFileSync("gh", ["api", endpoint], {
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  return JSON.parse(out);
+async function runGhApi(endpoint: string): Promise<unknown> {
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  if (!token) {
+    try {
+      const out = execFileSync("gh", ["api", endpoint], {
+        encoding: "utf8",
+        maxBuffer: 10 * 1024 * 1024,
+      });
+      return JSON.parse(out);
+    } catch {
+      // Fall back to GitHub REST API when gh CLI is unavailable in cloud containers.
+    }
+  }
+
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "skill-stack-worker",
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`https://api.github.com/${endpoint}`, { headers });
+  if (!res.ok) {
+    throw new Error(`GitHub API ${endpoint} failed: HTTP ${res.status}`);
+  }
+  return res.json();
 }
 
-export function fetchRepoMetadata(owner: string, repoName: string): GitHubRepoMeta {
-  const data = runGhApi(`repos/${owner}/${repoName}`) as Record<string, unknown>;
+export async function fetchRepoMetadata(owner: string, repoName: string): Promise<GitHubRepoMeta> {
+  const data = (await runGhApi(`repos/${owner}/${repoName}`)) as Record<string, unknown>;
   return {
     stars: typeof data.stargazers_count === "number" ? data.stargazers_count : 0,
     primary_language: typeof data.language === "string" ? data.language : null,
@@ -25,20 +44,28 @@ export function fetchRepoMetadata(owner: string, repoName: string): GitHubRepoMe
   };
 }
 
-export function fetchRepoTree(owner: string, repoName: string, branch: string): string[] {
-  const data = runGhApi(
+export async function fetchRepoTree(
+  owner: string,
+  repoName: string,
+  branch: string
+): Promise<string[]> {
+  const data = (await runGhApi(
     `repos/${owner}/${repoName}/git/trees/${encodeURIComponent(branch)}?recursive=1`
-  ) as { tree?: Array<{ path?: string; type?: string }> };
+  )) as { tree?: Array<{ path?: string; type?: string }> };
 
   return (data.tree ?? [])
     .filter((item) => item.type === "blob" && typeof item.path === "string")
     .map((item) => item.path!);
 }
 
-export function fetchRepoFile(owner: string, repoName: string, filePath: string): string | null {
+export async function fetchRepoFile(
+  owner: string,
+  repoName: string,
+  filePath: string
+): Promise<string | null> {
   try {
     const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
-    const data = runGhApi(`repos/${owner}/${repoName}/contents/${encodedPath}`) as {
+    const data = (await runGhApi(`repos/${owner}/${repoName}/contents/${encodedPath}`)) as {
       content?: string;
       encoding?: string;
     };

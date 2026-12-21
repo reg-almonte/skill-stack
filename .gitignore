@@ -18,6 +18,7 @@ npm-debug.log*
 *.tsbuildinfo
 .tmp-test/
 .tmp-worker/
+.tmp-worker-pending.json
 .vercel/
 .vercel
 .env*
